@@ -5,23 +5,23 @@ import axios from "axios";
 import AdminRoutes from "./routes/AdminRoutes";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import { Toaster } from "react-hot-toast"; // Toast notifications
+import { Toaster } from "react-hot-toast";
 
 function App() {
   const [loading, setLoading] = useState(true);
   const [superAdminExists, setSuperAdminExists] = useState(false);
 
-  const isAuthenticated = !!localStorage.getItem("authToken");
-  const userRole = localStorage.getItem("role"); // "SuperAdmin", "Admin", etc.
+  const token = localStorage.getItem("authToken");
+  const role = localStorage.getItem("role");
 
-  // 🔍 Check from backend if SuperAdmin exists
+  // ✅ Check if SuperAdmin exists in backend
   useEffect(() => {
     const checkSuperAdmin = async () => {
       try {
         const res = await axios.get(
-          "http://localhost:4000/api/admin/check-superadmin"
+          "http://localhost:4000/api/auth/check-superadmin"
         );
-        setSuperAdminExists(res.data.superAdminExists);
+        setSuperAdminExists(res.data.exists);
       } catch (error) {
         console.error("Error checking SuperAdmin:", error);
       } finally {
@@ -31,54 +31,66 @@ function App() {
     checkSuperAdmin();
   }, []);
 
-  if (loading) return <div className="text-center mt-10">Loading...</div>;
+  if (loading) {
+    return (
+      <div className="text-center mt-10 text-lg font-semibold">Loading...</div>
+    );
+  }
 
   return (
     <BrowserRouter>
-      {/* Toast Notifications */}
       <Toaster position="top-right" />
 
       <Routes>
-        {/* 
-           If NO SuperAdmin exists → show Register (first setup)
-           If SuperAdmin exists → show Login
-        */}
+        {/* 🟩 Case 1: No SuperAdmin yet → only allow Register page */}
         {!superAdminExists ? (
-          <Route
-            path="/register"
-            element={<Register />} // public for first-time setup
-          />
+          <>
+            <Route path="/" element={<Register />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
         ) : (
-          <Route
-            path="/register"
-            element={
-              isAuthenticated && userRole === "SuperAdmin" ? (
-                <Register />
-              ) : (
-                <Navigate to="/login" replace />
-              )
-            }
-          />
+          <>
+            {/* 🟦 Case 2: SuperAdmin exists */}
+
+            {/* 🔐 Login Page */}
+            <Route
+              path="/login"
+              element={token ? <Navigate to="/dashboard" replace /> : <Login />}
+            />
+
+            {/* 👑 Register Page (only visible to logged-in SuperAdmin) */}
+            <Route
+              path="/register"
+              element={
+                token && role === "SuperAdmin" ? (
+                  <Register />
+                ) : (
+                  <Navigate to="/login" replace />
+                )
+              }
+            />
+
+            {/* 🧭 Protected Admin Routes */}
+            <Route
+              path="/*"
+              element={
+                token ? <AdminRoutes /> : <Navigate to="/login" replace />
+              }
+            />
+
+            {/* Default Redirects */}
+            <Route
+              path="/"
+              element={
+                token ? (
+                  <Navigate to="/dashboard" replace />
+                ) : (
+                  <Navigate to="/login" replace />
+                )
+              }
+            />
+          </>
         )}
-
-        {/* 🔐 Login route */}
-        <Route
-          path="/login"
-          element={
-            isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />
-          }
-        />
-
-        {/*  Protected admin routes */}
-        <Route
-          path="/*"
-          element={
-            isAuthenticated ? <AdminRoutes /> : <Navigate to="/login" replace />
-          }
-        />
-
-        {/* Default redirect */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
   );
